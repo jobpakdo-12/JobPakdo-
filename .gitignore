@@ -1,0 +1,36 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+/auth.json
+**/auth.json
+
+# Dependencies, build output and local tooling
+node_modules/
+vendor/
+dist/
+.vercel/
+.phpunit.cache/
+.phpunit.result.cache
+coverage/
+
+# Local databases, logs and backups
+*.sqlite*
+*.db
+*.db-*
+*.sql
+*.dump
+*.log
+*.zip
+/backups/
+.DS_Store
+Thumbs.db
+
+# Local uploaded files
+/jobpakdo-backend/storage/app/private/*
+!/jobpakdo-backend/storage/app/private/.gitignore
+/jobpakdo-backend/storage/app/public/*
+!/jobpakdo-backend/storage/app/public/.gitignore
