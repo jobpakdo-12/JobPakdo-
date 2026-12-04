@@ -35,3 +35,4 @@ Check `/up` and `/api/stats` on the API. Register from the deployed frontend, te
 
 For local setup and the full configuration reference, see the frontend and backend READMEs.
 # Job-Pakdo-
+# JobPakdo-
