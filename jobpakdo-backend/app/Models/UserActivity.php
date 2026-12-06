@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use MongoDB\Driver\Exception\Exception as MongoDriverException;
 use RuntimeException;
 
@@ -42,8 +43,11 @@ class UserActivity extends Model
         } catch (QueryException $exception) {
             // An activity-write failure must not turn an already completed action into an API error.
             report($exception);
-        } catch (MongoDriverException|RuntimeException|\InvalidArgumentException) {
-            report(new RuntimeException('The MongoDB activity or account sync failed.'));
+        } catch (MongoDriverException|RuntimeException|\InvalidArgumentException $exception) {
+            Log::error('The MongoDB activity or account sync failed.', [
+                'exception_type' => $exception::class,
+                'error_code' => $exception->getCode(),
+            ]);
         }
     }
 }
