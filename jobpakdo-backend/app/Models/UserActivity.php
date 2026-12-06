@@ -47,6 +47,8 @@ class UserActivity extends Model
             Log::error('The MongoDB activity or account sync failed.', [
                 'exception_type' => $exception::class,
                 'error_code' => $exception->getCode(),
+                'failing_operation' => $exception->getTrace()[0]['function'] ?? null,
+                'driver_hint' => preg_match('/failed to parse|invalid uri|invalid namespace|authentication|timed out|server selection|invalid argument|invalid option|expected|must be|not supported/i', $exception->getMessage(), $hint) ? strtolower($hint[0]) : null,
             ]);
         }
     }
