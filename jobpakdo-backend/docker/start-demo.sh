@@ -27,6 +27,12 @@ if (config('activity.store') === 'mongodb') {
         foreach ([
             'raw_without_overrides' => [$uri, []],
             'host_only' => [$parts[1].$parts[4], []],
+            'credentials_only' => [$parts[1].$parts[2].':'.$parts[3].'@'.$parts[4], []],
+            'tls_only' => [$parts[1].$parts[4].'/?tls=true', []],
+            'auth_source_only' => [$parts[1].$parts[4].'/?authSource=admin', []],
+            'replica_only' => [$parts[1].$parts[4].'/?replicaSet='.rawurlencode($options['replicaSet'] ?? ''), []],
+            'with_tls_and_credentials' => [$parts[1].$parts[2].':'.$parts[3].'@'.$parts[4].'/?tls=true', []],
+            'credential_options_only' => [$parts[1].$parts[4], array_intersect_key($options, array_flip(['username', 'password']))],
             'separate_options' => [$parts[1].$parts[4], $options],
         ] as $variant => [$address, $driverOptions]) {
             $step = 'constructor';
