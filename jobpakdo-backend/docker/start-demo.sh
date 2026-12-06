@@ -17,6 +17,31 @@ if (config('activity.store') === 'mongodb') {
     $envUri = getenv('MONGODB_URI');
     $scheme = str_starts_with($uri, 'mongodb+srv://') ? 'srv' : (str_starts_with($uri, 'mongodb://') ? 'standard' : 'invalid');
     fwrite(STDERR, sprintf("Mongo startup probe: scheme=%s length=%d matches_env=%s driver=%s\n", $scheme, strlen($uri), $uri === $envUri ? 'yes' : 'no', phpversion('mongodb') ?: 'missing'));
+    if (preg_match('~\A(mongodb(?:\+srv)?://)([^:]+):([^@]+)@([^/?]+)(?:/[^?]*)?(?:\?(.*))?\z~', $uri, $parts)) {
+        parse_str($parts[5] ?? '', $options);
+        unset($options['ssl']);
+        $options['tls'] = true;
+        $options['username'] = rawurldecode($parts[2]);
+        $options['password'] = rawurldecode($parts[3]);
+        $options['serverSelectionTimeoutMS'] = 3000;
+        foreach ([
+            'raw_without_overrides' => [$uri, []],
+            'host_only' => [$parts[1].$parts[4], []],
+            'separate_options' => [$parts[1].$parts[4], $options],
+        ] as $variant => [$address, $driverOptions]) {
+            $step = 'constructor';
+            try {
+                $candidate = new MongoDB\Driver\Manager($address, $driverOptions);
+                if ($variant === 'separate_options') {
+                    $step = 'ping';
+                    $candidate->executeCommand('admin', new MongoDB\Driver\Command(['ping' => 1]));
+                }
+                fwrite(STDERR, "Mongo variant $variant: $step succeeded\n");
+            } catch (Throwable $error) {
+                fwrite(STDERR, sprintf("Mongo variant %s: %s %s code=%d\n", $variant, $step, $error::class, $error->getCode()));
+            }
+        }
+    }
     $stage = 'constructor';
     try {
         $manager = new MongoDB\Driver\Manager($uri, ['serverSelectionTimeoutMS' => 3000, 'socketTimeoutMS' => 5000]);
