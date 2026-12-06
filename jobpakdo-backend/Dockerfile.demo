@@ -1,11 +1,12 @@
 FROM php:8.4-apache-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpng-dev libjpeg62-turbo-dev libfreetype6-dev libzip-dev libsqlite3-dev unzip \
+    && apt-get install -y --no-install-recommends libpng-dev libjpeg62-turbo-dev libfreetype6-dev libzip-dev libsqlite3-dev libssl-dev ca-certificates unzip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_sqlite gd bcmath zip opcache \
     && pecl install mongodb \
     && docker-php-ext-enable mongodb \
+    && php -r 'new MongoDB\Driver\Manager("mongodb://127.0.0.1/?tls=true");' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
