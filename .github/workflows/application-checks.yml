@@ -11,10 +11,27 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pgsql]
     defaults:
       run:
         working-directory: jobpakdo-backend
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: jobpakdo_test
+          POSTGRES_USER: jobpakdo
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jobpakdo -d jobpakdo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
       mongo:
         image: mongo:8.0
         ports:
@@ -29,12 +46,18 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo_sqlite, mongodb, gd, zip, bcmath
+          extensions: mbstring, pdo_sqlite, pdo_pgsql, mongodb, gd, zip, bcmath
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan test
         env:
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_DATABASE: ${{ matrix.database == 'pgsql' && 'jobpakdo_test' || ':memory:' }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_USERNAME: jobpakdo
+          DB_PASSWORD: local-test-only
           ACTIVITY_STORE: sql
           RUN_MONGO_ACTIVITY_TESTS: '1'
 
