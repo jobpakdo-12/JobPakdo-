@@ -8,7 +8,6 @@ use App\Models\Job;
 use App\Models\UserNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class ApplicationController extends Controller
@@ -163,10 +162,6 @@ class ApplicationController extends Controller
         abort_unless($viewer->isAdmin() || $application->job?->user_id === $viewer->id, 403);
 
         $resume = $application->user?->resume;
-        if (! $resume || ! Storage::disk('local')->exists($resume->file_path)) {
-            return $this->fail('This candidate has not uploaded a resume.', 404);
-        }
-
-        return Storage::disk('local')->download($resume->file_path, $resume->file_name);
+        return $resume?->downloadFile() ?? $this->fail('This candidate has not uploaded a resume.', 404);
     }
 }

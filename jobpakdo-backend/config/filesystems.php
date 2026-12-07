@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'store_resumes_in_database' => env('STORE_RESUMES_IN_DATABASE', false),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

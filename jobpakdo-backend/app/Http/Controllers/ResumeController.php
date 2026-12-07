@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-/** Resumes are stored on the private "local" disk and only served through authenticated download routes. */
+/** Résumé files are only served through authenticated download routes. */
 class ResumeController extends Controller
 {
     // GET /api/resume
@@ -31,27 +31,44 @@ class ResumeController extends Controller
         $file = $request->file('resume');
 
         $original = Str::limit(preg_replace('/[^\w.\- ]+/', '_', $file->getClientOriginalName()), 150, '');
-        $path = $file->storeAs('resumes/'.$user->id, Str::uuid().'.'.$file->getClientOriginalExtension(), 'local');
+        $inDatabase = config('filesystems.store_resumes_in_database');
+        $contents = $inDatabase ? $file->get() : null;
+        if ($contents === false) {
+            return $this->fail('The resume could not be read. Please try again.', 503);
+        }
+
+        $path = $inDatabase ? 'database/'.Str::uuid() : $file->storeAs('resumes/'.$user->id, Str::uuid().'.'.$file->getClientOriginalExtension(), 'local');
         if ($path === false) {
             return $this->fail('The resume could not be stored. Please try again.', 503);
         }
 
         try {
-            [$resume, $oldPath] = DB::transaction(function () use ($user, $original, $path) {
+            [$resume, $oldPath] = DB::transaction(function () use ($user, $original, $path, $contents) {
                 $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
                 $resume = $owner->resume()->firstOrNew([], ['visible' => false]);
                 $oldPath = $resume->file_path;
                 $resume->fill(['file_name' => $original, 'file_path' => $path])->save();
 
+                if ($contents !== null) {
+                    DB::table('resume_files')->updateOrInsert(
+                        ['resume_id' => $resume->id],
+                        ['file_path' => $path, 'content_base64' => base64_encode($contents)],
+                    );
+                } elseif ($oldPath && str_starts_with($oldPath, 'database/')) {
+                    DB::table('resume_files')->where('resume_id', $resume->id)->delete();
+                }
+
                 return [$resume, $oldPath];
             });
         } catch (\Throwable $exception) {
-            Storage::disk('local')->delete($path);
+            if (! $inDatabase) {
+                Storage::disk('local')->delete($path);
+            }
 
             throw $exception;
         }
 
-        if ($oldPath) {
+        if ($oldPath && ! str_starts_with($oldPath, 'database/')) {
             Storage::disk('local')->delete($oldPath);
         }
 
@@ -74,19 +91,16 @@ class ResumeController extends Controller
     // GET /api/resume/download — the owner downloads their own file
     public function download(Request $request)
     {
-        $resume = $request->user()->resume;
-        if (! $resume || ! Storage::disk('local')->exists($resume->file_path)) {
-            return $this->fail('Resume not found', 404);
-        }
-
-        return Storage::disk('local')->download($resume->file_path, $resume->file_name);
+        return $request->user()->resume?->downloadFile() ?? $this->fail('Resume not found', 404);
     }
 
     // DELETE /api/resume/{id}
     public function destroy(Request $request, int $id)
     {
         $resume = Resume::where('user_id', $request->user()->id)->findOrFail($id);
-        Storage::disk('local')->delete($resume->file_path);
+        if (! str_starts_with($resume->file_path, 'database/')) {
+            Storage::disk('local')->delete($resume->file_path);
+        }
         $resume->delete();
 
         return $this->ok(['profile_completion' => $request->user()->fresh()->profileCompletion()], 'Resume deleted');

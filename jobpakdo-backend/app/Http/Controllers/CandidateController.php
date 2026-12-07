@@ -65,10 +65,6 @@ class CandidateController extends Controller
         $allowed = $viewer->isAdmin() || $viewer->id === $candidate->id || ($viewer->isEmployer() && $resume?->visible);
         abort_unless($allowed, 403, 'This resume is private.');
 
-        if (! $resume || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($resume->file_path)) {
-            return $this->fail('Resume not found', 404);
-        }
-
-        return \Illuminate\Support\Facades\Storage::disk('local')->download($resume->file_path, $resume->file_name);
+        return $resume?->downloadFile() ?? $this->fail('Resume not found', 404);
     }
 }

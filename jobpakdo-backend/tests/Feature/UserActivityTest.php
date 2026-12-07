@@ -61,4 +61,26 @@ class UserActivityTest extends ApiTestCase
         Storage::disk('local')->assertMissing($oldPath);
         $this->assertDatabaseCount('resumes', 1);
     }
+
+    public function test_database_resume_is_downloadable_after_replacing_the_local_file(): void
+    {
+        Storage::fake('local');
+        $seeker = $this->seeker();
+        $this->as($seeker)->postJson('/api/resume', [
+            'resume' => UploadedFile::fake()->create('old.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+        $oldPath = $seeker->fresh()->resume->file_path;
+
+        config(['filesystems.store_resumes_in_database' => true]);
+        $contents = "%PDF-1.4\n% JobPakdo test résumé\n%%EOF\n";
+        $resumeId = $this->postJson('/api/resume', [
+            'resume' => UploadedFile::fake()->createWithContent('updated.pdf', $contents),
+        ])->assertCreated()->json('data.resume.id');
+        Storage::disk('local')->assertMissing($oldPath);
+        $download = $this->as($seeker->fresh())->get('/api/resume/download')->assertDownload('updated.pdf');
+        $this->assertSame($contents, $download->streamedContent());
+
+        $this->deleteJson("/api/resume/{$resumeId}")->assertOk();
+        $this->assertDatabaseMissing('resume_files', ['resume_id' => $resumeId]);
+    }
 }
