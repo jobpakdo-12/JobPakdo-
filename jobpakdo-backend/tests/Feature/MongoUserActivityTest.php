@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Support\Facades\Notification;
 use App\Models\UserActivity;
 use App\Support\MongoUserActivity;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use MongoDB\Driver\Command;
 use MongoDB\Driver\Manager;
 use MongoDB\Driver\Query;
@@ -43,6 +45,11 @@ class MongoUserActivityTest extends ApiTestCase
             $this->assertSame($user->email, $contact->email);
             $this->assertSame($user->phone, $contact->phone);
             $this->assertFalse(property_exists($contact, 'password'));
+            $this->postJson('/api/login', ['email' => $user->email, 'password' => 'WrongPassword123'])->assertUnauthorized();
+            $this->assertSame([], $manager->executeQuery($database.'.user_activities', new Query([
+                'user_id' => $id, 'event' => 'account.signed_in',
+            ]))->toArray());
+
             $this->postJson('/api/login', ['email' => $user->email, 'password' => 'ExamplePassword123'])->assertOk();
             $this->assertFalse(UserActivity::where('user_id', $user->id)->exists());
 
@@ -54,6 +61,17 @@ class MongoUserActivityTest extends ApiTestCase
                 ->assertOk()->assertJsonPath('meta.total', 2)
                 ->assertJsonPath('data.0.user.id', $user->id)
                 ->assertJsonPath('data.0.event', 'account.signed_in');
+
+            Storage::fake('local');
+            $this->as($user)
+                ->postJson('/api/resume', ['resume' => UploadedFile::fake()->create('cv.pdf', 4096, 'application/pdf')])
+                ->assertCreated();
+            $this->postJson('/api/resume', ['resume' => UploadedFile::fake()->create('updated.pdf', 4096, 'application/pdf')])
+                ->assertCreated()->assertJsonPath('data.resume.file_name', 'updated.pdf');
+            $this->as($user->fresh())->get('/api/resume/download')->assertDownload('updated.pdf');
+            $this->assertCount(2, $manager->executeQuery($database.'.user_activities', new Query([
+                'user_id' => $id, 'event' => 'resume.uploaded',
+            ]))->toArray());
 
             $this->as($user)->deleteJson('/api/me', ['password' => 'ExamplePassword123'])->assertOk();
             $this->assertSame([], app(MongoUserActivity::class)->export((int) $user->id));
