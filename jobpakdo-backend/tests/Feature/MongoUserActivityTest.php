@@ -68,7 +68,7 @@ class MongoUserActivityTest extends ApiTestCase
                 ->assertCreated();
             $this->postJson('/api/resume', ['resume' => UploadedFile::fake()->create('updated.pdf', 4096, 'application/pdf')])
                 ->assertCreated()->assertJsonPath('data.resume.file_name', 'updated.pdf');
-            $this->get('/api/resume/download')->assertDownload('updated.pdf');
+            $this->as($user->fresh())->get('/api/resume/download')->assertDownload('updated.pdf');
             $this->assertCount(2, $manager->executeQuery($database.'.user_activities', new Query([
                 'user_id' => $id, 'event' => 'resume.uploaded',
             ]))->toArray());
