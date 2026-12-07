@@ -1,11 +1,32 @@
 #!/bin/sh
 set -eu
 
-export DB_CONNECTION=sqlite
-export DB_DATABASE=/var/www/html/database/database.sqlite
+export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
 
-touch "$DB_DATABASE"
-chown www-data:www-data database "$DB_DATABASE"
+case "$DB_CONNECTION" in
+    sqlite)
+        export DB_DATABASE="${DB_DATABASE:-/var/www/html/database/database.sqlite}"
+        case "$DB_DATABASE" in
+            /*) ;;
+            *) echo "SQLite DB_DATABASE must be an absolute path." >&2; exit 1 ;;
+        esac
+        touch "$DB_DATABASE"
+        chown www-data:www-data "$(dirname "$DB_DATABASE")" "$DB_DATABASE"
+        ;;
+    pgsql)
+        if [ -z "${DB_URL:-}" ]; then
+            echo "Set DB_URL to the external PostgreSQL connection URL." >&2
+            exit 1
+        fi
+        export DB_SSLMODE="${DB_SSLMODE:-require}"
+        ;;
+    mysql)
+        ;;
+    *)
+        echo "Unsupported DB_CONNECTION for the Render demo." >&2
+        exit 1
+        ;;
+esac
 runuser -u www-data -- php artisan migrate --force
 runuser -u www-data -- php <<'PHP'
 <?php
